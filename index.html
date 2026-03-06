@@ -1,0 +1,1281 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rechtslandschaft Schweiz</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #f4f3f8;
+    font-family: 'DM Sans', sans-serif;
+    color: #1a1730;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    cursor: grab;
+    user-select: none;
+  }
+  body.dragging { cursor: grabbing; }
+
+  #canvas-wrap {
+    width: 100vw;
+    height: 100vh;
+    position: relative;
+  }
+
+  svg#lines {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    overflow: visible;
+  }
+
+  .node {
+    position: absolute;
+    cursor: pointer;
+    transition: filter 0.2s;
+  }
+  .node:hover { filter: brightness(0.92); }
+
+  .node-inner {
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 400;
+    white-space: nowrap;
+    border: 1px solid transparent;
+    transition: all 0.2s;
+    letter-spacing: 0.02em;
+  }
+
+  .node.root .node-inner {
+    background: #7c3aed;
+    border-color: #6d28d9;
+    color: #fff;
+    font-size: 14px;
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 500;
+    padding: 10px 24px;
+    border-radius: 30px;
+    box-shadow: 0 2px 20px #7c3aed44;
+    letter-spacing: 0.02em;
+  }
+
+  .node.l1 .node-inner {
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 5px 13px;
+    border-radius: 5px;
+  }
+
+  .node.l2 .node-inner {
+    font-size: 10.5px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: #fff;
+    border: 1px solid #ddd8ee;
+    color: #444;
+  }
+  .node.l2:hover .node-inner { color: #111; border-color: #bbb; background: #f8f7ff; }
+
+  .node.l3 .node-inner {
+    font-size: 10px;
+    padding: 3px 9px;
+    border-radius: 4px;
+    background: #faf9ff;
+    border: 1px solid #e4e0f0;
+    color: #555;
+  }
+  .node.l3:hover .node-inner { color: #222; border-color: #bbb; background: #f0eeff; }
+
+  /* Branch color themes */
+  .branch-0 { --bc: #7c3aed; }
+  .branch-1 { --bc: #2563eb; }
+  .branch-2 { --bc: #059669; }
+  .branch-3 { --bc: #d97706; }
+
+  .node.l1.branch-0 .node-inner { background: #ede9fe; border-color: #a78bfa; color: #4c1d95; } /* Grundlagen – purple */
+  .node.l1.branch-1 .node-inner { background: #dbeafe; border-color: #60a5fa; color: #1e3a8a; } /* Öffentl. – blue */
+  .node.l1.branch-2 .node-inner { background: #d1fae5; border-color: #34d399; color: #064e3b; } /* Privatrecht L1 – green */
+
+  .node.l2.branch-0 .node-inner { background: #f5f3ff; border-color: #c4b5fd; color: #5b21b6; }
+  .node.l2.branch-1 .node-inner { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+  .node.l2.branch-2 .node-inner { background: #dcfce7; border-color: #4ade80; color: #14532d; } /* ZGB – green */
+  .node.l2.branch-3 .node-inner { background: #fef3c7; border-color: #fbbf24; color: #78350f; } /* OR – amber */
+
+  .node.l3.branch-0 .node-inner { background: #faf8ff; border-color: #ddd6fe; color: #6d28d9; }
+  .node.l3.branch-1 .node-inner { background: #f8fbff; border-color: #bfdbfe; color: #1e40af; }
+  .node.l3.branch-2 .node-inner { background: #f0fdf4; border-color: #86efac; color: #166534; } /* ZGB children */
+  .node.l3.branch-3 .node-inner { background: #fffbeb; border-color: #fcd34d; color: #92400e; } /* OR children */
+
+  /* Info Panel */
+  #info-panel {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%) translateY(20px);
+    background: #ffffff;
+    border: 1px solid #e2ddf0;
+    border-radius: 14px;
+    padding: 14px 20px 14px 18px;
+    font-size: 12.5px;
+    color: #1a1730;
+    max-width: 480px;
+    min-width: 280px;
+    line-height: 1.6;
+    z-index: 200;
+    box-shadow: 0 8px 40px #0000001a;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  #info-panel.visible {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+    pointer-events: auto;
+  }
+  #info-panel .info-accent {
+    width: 3px;
+    border-radius: 3px;
+    flex-shrink: 0;
+    align-self: stretch;
+    min-height: 20px;
+  }
+  #info-panel .info-body { flex: 1; }
+  #info-panel .info-title {
+    font-weight: 600;
+    font-size: 12px;
+    margin-bottom: 4px;
+    opacity: 0.7;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  #info-panel .info-text {
+    font-size: 13px;
+    color: #333;
+    line-height: 1.55;
+  }
+  #info-panel .info-question {
+    margin-top: 7px;
+    font-size: 11.5px;
+    color: #777;
+    font-style: italic;
+  }
+  #info-panel .close-btn {
+    font-size: 16px;
+    color: #aaa;
+    cursor: pointer;
+    line-height: 1;
+    padding: 0 0 0 4px;
+    flex-shrink: 0;
+    transition: color 0.15s;
+    background: none;
+    border: none;
+  }
+  #info-panel .close-btn:hover { color: #555; }
+
+  /* editable info fields */
+  .info-editable {
+    outline: none;
+    border-radius: 4px;
+    transition: background 0.15s, box-shadow 0.15s;
+  }
+  .info-editing .info-editable {
+    background: #faf8ff;
+    box-shadow: 0 0 0 2px #a78bfa55;
+    cursor: text;
+  }
+  .info-editing .info-editable:focus {
+    box-shadow: 0 0 0 2px #7c3aed99;
+  }
+  #info-edit.saving { color: #059669; }
+
+  /* Controls */
+  #controls {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    z-index: 50;
+  }
+  #controls button {
+    width: 36px; height: 36px;
+    background: #ffffff;
+    border: 1px solid #ddd;
+    color: #555;
+    border-radius: 8px;
+    font-size: 18px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.2s;
+    box-shadow: 0 1px 4px #0000000f;
+  }
+  #controls button:hover { background: #f0eeff; color: #333; border-color: #bbb; }
+
+  #legend {
+    position: fixed;
+    top: 20px;
+    left: 20px;
+    font-size: 11px;
+    color: #888;
+    z-index: 50;
+  }
+  #legend h3 {
+    font-family: 'DM Serif Display', serif;
+    font-size: 14px;
+    color: #7c3aed;
+    margin-bottom: 8px;
+    font-weight: 400;
+  }
+  .leg { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
+  .leg-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+  /* ── Edit mode toolbar ── */
+  #edit-toolbar {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 300;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  #edit-toggle {
+    background: #fff;
+    border: 1.5px solid #d1ccee;
+    color: #5b21b6;
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-family: 'DM Sans', sans-serif;
+    font-weight: 500;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 1px 4px #0000000f;
+    transition: all 0.15s;
+  }
+  #edit-toggle:hover { background: #f5f3ff; border-color: #a78bfa; }
+  #edit-toggle.active { background: #7c3aed; color: #fff; border-color: #6d28d9; }
+  #edit-hint-text {
+    font-size: 11px;
+    color: #aaa;
+    display: none;
+  }
+  body.edit-mode #edit-hint-text { display: block; }
+
+  /* ── Inline text editor ── */
+  .node-edit-input {
+    background: #fff;
+    border: 2px solid #7c3aed;
+    border-radius: 4px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: inherit;
+    font-weight: inherit;
+    color: #1a1730;
+    padding: 2px 8px;
+    outline: none;
+    min-width: 60px;
+    box-shadow: 0 0 0 3px #7c3aed22;
+  }
+
+  /* ── Context menu ── */
+  #ctx-menu {
+    position: fixed;
+    background: #fff;
+    border: 1px solid #e2ddf0;
+    border-radius: 10px;
+    box-shadow: 0 8px 30px #0000001a;
+    z-index: 500;
+    min-width: 180px;
+    padding: 6px 0;
+    display: none;
+    font-size: 12.5px;
+    font-family: 'DM Sans', sans-serif;
+  }
+  #ctx-menu.visible { display: block; }
+  .ctx-item {
+    padding: 8px 16px;
+    cursor: pointer;
+    color: #333;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    transition: background 0.1s;
+  }
+  .ctx-item:hover { background: #f5f3ff; color: #5b21b6; }
+  .ctx-item.danger { color: #be185d; }
+  .ctx-item.danger:hover { background: #fff0f6; }
+  .ctx-sep { border: none; border-top: 1px solid #f0eef8; margin: 4px 0; }
+
+  /* ── Drag-to-reorder ── */
+  .node.dragging-node { opacity: 0.4; }
+  .node.drop-target .node-inner { outline: 2px dashed #7c3aed; outline-offset: 2px; }
+
+  /* ── Edit mode node highlight ── */
+  body.edit-mode .node:not(.root):hover .node-inner {
+    outline: 1.5px dashed #a78bfa;
+    outline-offset: 2px;
+  }
+</style>
+</head>
+<body>
+
+<div id="canvas-wrap">
+  <svg id="lines"></svg>
+  <div id="nodes"></div>
+</div>
+
+<!-- Edit toolbar -->
+<div id="edit-toolbar">
+  <span id="edit-hint-text">double-click to rename · right-click for options</span>
+  <button id="edit-toggle">✏️ Edit</button>
+</div>
+
+<!-- Context menu -->
+<div id="ctx-menu">
+  <div class="ctx-item" id="ctx-rename">✏️ Rename</div>
+  <div class="ctx-item" id="ctx-add-child">＋ Add child node</div>
+  <div class="ctx-item" id="ctx-add-sibling">↕ Add sibling below</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item" id="ctx-move-up">↑ Move up</div>
+  <div class="ctx-item" id="ctx-move-down">↓ Move down</div>
+  <div class="ctx-sep"></div>
+  <div class="ctx-item danger" id="ctx-delete">🗑 Delete node</div>
+</div>
+
+<div id="info-panel">
+  <div class="info-accent" id="info-accent"></div>
+  <div class="info-body">
+    <div class="info-title info-editable" id="info-title"></div>
+    <div class="info-text info-editable" id="info-text"></div>
+    <div class="info-question info-editable" id="info-question"></div>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
+    <button class="close-btn" id="info-close">✕</button>
+    <button class="close-btn" id="info-edit" title="Edit info text" style="font-size:13px;">✏️</button>
+  </div>
+</div>
+
+<div id="controls">
+  <button id="zoomIn" title="Zoom in">+</button>
+  <button id="zoomOut" title="Zoom out">−</button>
+  <button id="zoomReset" title="Reset" style="font-size:13px;">⌖</button>
+</div>
+
+<div id="legend">
+  <h3>Rechtslandschaft Schweiz</h3>
+  <div class="leg"><div class="leg-dot" style="background:#7c3aed"></div> Grundlagen & Rahmenbedingungen</div>
+  <div class="leg"><div class="leg-dot" style="background:#2563eb"></div> Öffentliches Recht</div>
+  <div class="leg"><div class="leg-dot" style="background:#059669"></div> Zivilgesetzbuch (ZGB)</div>
+  <div class="leg"><div class="leg-dot" style="background:#d97706"></div> Obligationenrecht (OR)</div>
+</div>
+
+<div id="hint">pinch to zoom · two fingers to pan · click & drag to pan</div>
+
+<script>
+// ─── DATA ────────────────────────────────────────────────────────────────────
+const data = {
+  id: 'root', label: 'Rechtslandschaft Schweiz', level: 'root',
+  children: [
+
+    // BRANCH 0 — Grundlagen (LEFT)
+    { id: 'gl', label: 'Grundlagen & Rahmenbedingungen', sub: 'Kapitel 15', branch: 0, level: 'l1',
+      children: [
+        { id: 'gl_vr', label: 'Verhaltensregeln', branch: 0, level: 'l2', children: [
+          { id: 'gl_vr1', label: 'Abgrenzung von Recht (erzwingbar)', branch: 0, level: 'l3' },
+          { id: 'gl_vr2', label: 'Abgrenzung von Sitte und Moral (nicht erzwingbar)', branch: 0, level: 'l3' },
+        ]},
+        { id: 'gl_nh', label: 'Normenhierarchie', branch: 0, level: 'l2', children: [
+          { id: 'gl_nh1', label: 'Stufenbau des Rechts', branch: 0, level: 'l3', children: [
+            { id: 'gl_nh1a', label: 'Verfassung', branch: 0, level: 'l3' },
+            { id: 'gl_nh1b', label: 'Gesetz', branch: 0, level: 'l3' },
+            { id: 'gl_nh1c', label: 'Verordnung', branch: 0, level: 'l3' },
+          ]},
+        ]},
+        { id: 'gl_rq', label: 'Rechtsquellen', branch: 0, level: 'l2', children: [
+          { id: 'gl_rq1', label: 'Geschriebenes Recht', branch: 0, level: 'l3' },
+          { id: 'gl_rq2', label: 'Gewohnheitsrecht', branch: 0, level: 'l3' },
+          { id: 'gl_rq3', label: 'Richterrecht', branch: 0, level: 'l3' },
+        ]},
+        { id: 'gl_rgs', label: 'Wichtige Rechtsgrundsätze', branch: 0, level: 'l2', children: [
+          { id: 'gl_rgs1', label: 'Handeln nach Treu und Glauben (Art. 2 ZGB)', branch: 0, level: 'l3', children: [
+            { id: 'gl_rgs1a', label: 'Diese Art von Handeln wird vorausgesetzt', branch: 0, level: 'l3' },
+          ]},
+          { id: 'gl_rgs2', label: 'Verbot des Rechtsmissbrauchs', branch: 0, level: 'l3' },
+          { id: 'gl_rgs3', label: 'Beweislast', branch: 0, level: 'l3' },
+        ]},
+      ]
+    },
+
+    // BRANCH 1 — Öffentliches Recht (LEFT)
+    { id: 'oe', label: 'Öffentliches Recht', sub: 'Staat vs. Bürger', branch: 1, level: 'l1',
+      children: [
+        { id: 'oe_sr', label: 'Staatsrecht', branch: 1, level: 'l2', children: [
+          { id: 'oe_sr1', label: 'Aufbau von Bund, Kantonen und Gemeinden', branch: 1, level: 'l3' },
+          { id: 'oe_sr2', label: 'Rechte und Pflichten im Staat', branch: 1, level: 'l3' },
+        ]},
+        { id: 'oe_vw', label: 'Verwaltungsrecht', branch: 1, level: 'l2', children: [
+          { id: 'oe_vw1', label: 'Aufgaben der Verwaltung', branch: 1, level: 'l3', children: [
+            { id: 'oe_vw1a', label: 'Steuern', branch: 1, level: 'l3' },
+            { id: 'oe_vw1b', label: 'Bauwesen', branch: 1, level: 'l3' },
+            { id: 'oe_vw1c', label: 'Strassenverkehr', branch: 1, level: 'l3' },
+          ]},
+        ]},
+        { id: 'oe_str', label: 'Strafrecht', branch: 1, level: 'l2', children: [
+          { id: 'oe_str1', label: 'Bestimmung strafbaren Verhaltens', branch: 1, level: 'l3' },
+          { id: 'oe_str2', label: 'Entsprechende Strafen (StGB)', branch: 1, level: 'l3' },
+        ]},
+        { id: 'oe_vfr', label: 'Verfahrensrecht', sub: 'Kapitel 15.3', branch: 1, level: 'l2', children: [
+          { id: 'oe_zp', label: 'Zivilprozess', branch: 1, level: 'l3', children: [
+            { id: 'oe_zp1', label: 'Streitigkeiten zwischen Privatpersonen', branch: 1, level: 'l3' },
+            { id: 'oe_zp2', label: 'Schlichtung → Hauptverfahren → Berufung', branch: 1, level: 'l3' },
+          ]},
+          { id: 'oe_sp', label: 'Strafprozess', branch: 1, level: 'l3', children: [
+            { id: 'oe_sp1', label: 'Verfolgung von Straftaten', branch: 1, level: 'l3' },
+            { id: 'oe_sp2', label: 'Polizei → Staatsanwaltschaft → Gericht → Berufung/Beschwerde → Strafvollzug', branch: 1, level: 'l3' },
+          ]},
+          { id: 'oe_vp', label: 'Verwaltungsverfahren', branch: 1, level: 'l3', children: [
+            { id: 'oe_vp1', label: 'Handeln von Behörden', branch: 1, level: 'l3' },
+            { id: 'oe_vp2', label: 'Verfügung → Einsprache → Beschwerde', branch: 1, level: 'l3' },
+          ]},
+        ]},
+      ]
+    },
+
+    // BRANCH 2 — Privatrecht (RIGHT)
+    { id: 'pr', label: 'Privatrecht', sub: 'Bürger vs. Bürger · ZGB & OR', branch: 2, level: 'l1',
+      children: [
+
+        { id: 'zgb', label: 'Zivilgesetzbuch (ZGB)', branch: 2, level: 'l2', children: [
+          { id: 'zgb_pr', label: 'Personenrecht', sub: 'Kapitel 15.2', branch: 2, level: 'l3', children: [
+            { id: 'zgb_rs', label: 'Rechtssubjekte & -objekte', branch: 2, level: 'l3', children: [
+              { id: 'zgb_rs_s', label: 'Subjekte', branch: 2, level: 'l3', children: [
+                { id: 'zgb_rs_s1', label: 'Juristische Personen', branch: 2, level: 'l3' },
+                { id: 'zgb_rs_s2', label: 'Natürliche Personen', branch: 2, level: 'l3' },
+              ]},
+              { id: 'zgb_rs_o', label: 'Objekte', branch: 2, level: 'l3', children: [
+                { id: 'zgb_rs_o1', label: 'Sachen', branch: 2, level: 'l3' },
+                { id: 'zgb_rs_o2', label: 'Immaterialgüter', branch: 2, level: 'l3' },
+              ]},
+            ]},
+            { id: 'zgb_rf', label: 'Rechtsfähigkeit', branch: 2, level: 'l3', children: [
+              { id: 'zgb_rf1', label: 'Wann können Subjekte Rechte und Pflichten haben?', branch: 2, level: 'l3' },
+            ]},
+            { id: 'zgb_hf', label: 'Handlungsfähigkeit', branch: 2, level: 'l3', children: [
+              { id: 'zgb_hf1', label: 'Volljährig', branch: 2, level: 'l3' },
+              { id: 'zgb_hf2', label: 'Urteilsfähig', branch: 2, level: 'l3' },
+            ]},
+            { id: 'zgb_df', label: 'Deliktsfähigkeit', branch: 2, level: 'l3' },
+          ]},
+          { id: 'zgb_fr', label: 'Familienrecht', sub: 'Kapitel 21', branch: 2, level: 'l3', children: [
+            { id: 'zgb_fr1', label: 'Eherecht', branch: 2, level: 'l3' },
+            { id: 'zgb_fr2', label: 'Güterrecht', branch: 2, level: 'l3', children: [
+              { id: 'zgb_fr2a', label: 'Errungenschaftsbeteiligung', branch: 2, level: 'l3' },
+            ]},
+            { id: 'zgb_fr3', label: 'Konkubinat', branch: 2, level: 'l3' },
+            { id: 'zgb_fr4', label: 'Kindesverhältnis', branch: 2, level: 'l3' },
+          ]},
+          { id: 'zgb_er', label: 'Erbrecht', sub: 'Kapitel 22', branch: 2, level: 'l3', children: [
+            { id: 'zgb_er1', label: 'Gesetzliche Erbfolge', branch: 2, level: 'l3', children: [
+              { id: 'zgb_er1a', label: 'Parentelen', branch: 2, level: 'l3' },
+            ]},
+            { id: 'zgb_er2', label: 'Pflichtteile', branch: 2, level: 'l3' },
+            { id: 'zgb_er3', label: 'Testamente', branch: 2, level: 'l3' },
+            { id: 'zgb_er4', label: 'Erbgang', branch: 2, level: 'l3' },
+          ]},
+          { id: 'zgb_sachr', label: 'Sachenrecht', sub: 'Kapitel 15.2', branch: 2, level: 'l3', children: [
+            { id: 'zgb_sachr1', label: 'Eigentum (umfassendes Recht)', branch: 2, level: 'l3' },
+            { id: 'zgb_sachr2', label: 'Besitz (tatsächliche Herrschaft)', branch: 2, level: 'l3' },
+            { id: 'zgb_sachr3', label: 'Fahrniseigentum (bewegliche Sache)', branch: 2, level: 'l3' },
+            { id: 'zgb_sachr4', label: 'Grundeigentum (unbewegliche Sache)', branch: 2, level: 'l3' },
+          ]},
+        ]},
+
+        { id: 'or', label: 'Obligationenrecht (OR)', branch: 3, level: 'l2', children: [
+          { id: 'or_ob', label: 'Die Obligation', sub: 'Kapitel 16', branch: 3, level: 'l3', children: [
+            { id: 'or_ob1', label: 'Entstehungsgründe durch Vertrag', branch: 3, level: 'l3' },
+            { id: 'or_uh', label: 'Unerlaubte Handlung', branch: 3, level: 'l3', children: [
+              { id: 'or_uh1', label: 'Verschuldenshaftung', branch: 3, level: 'l3' },
+              { id: 'or_uh2', label: 'Kausalhaftung', branch: 3, level: 'l3' },
+            ]},
+            { id: 'or_ob3', label: 'Ungerechtfertigte Bereicherung', branch: 3, level: 'l3' },
+          ]},
+          { id: 'or_vl', label: 'Allgemeine Vertragslehre', sub: 'Kapitel 17', branch: 3, level: 'l3', children: [
+            { id: 'or_vl1', label: 'Abschluss', branch: 3, level: 'l3' },
+            { id: 'or_vl2', label: 'Gültigkeit', branch: 3, level: 'l3' },
+            { id: 'or_vl3', label: 'Erfüllung', branch: 3, level: 'l3' },
+            { id: 'or_vl4', label: 'Verjährung von Verträgen', branch: 3, level: 'l3' },
+          ]},
+          { id: 'or_ev', label: 'Einzelne Vertragsverhältnisse', branch: 3, level: 'l3', children: [
+            { id: 'or_kv', label: 'Kaufvertrag', sub: 'Kapitel 18', branch: 3, level: 'l3', children: [
+              { id: 'or_kv1', label: 'Übergang von Nutzen und Gefahr', branch: 3, level: 'l3' },
+              { id: 'or_kv2', label: 'Sachgewährleistung', branch: 3, level: 'l3' },
+            ]},
+            { id: 'or_mv', label: 'Mietvertrag', sub: 'Kapitel 19', branch: 3, level: 'l3', children: [
+              { id: 'or_mv1', label: 'Gebrauchsüberlassung', branch: 3, level: 'l3' },
+              { id: 'or_mv2', label: 'Kündigungsschutz', branch: 3, level: 'l3' },
+              { id: 'or_mv3', label: 'Mietzins', branch: 3, level: 'l3' },
+            ]},
+            { id: 'or_av', label: 'Arbeitsvertrag', sub: 'Kapitel 20', branch: 3, level: 'l3', children: [
+              { id: 'or_av1', label: 'EAV', branch: 3, level: 'l3' },
+              { id: 'or_av2', label: 'GAV', branch: 3, level: 'l3' },
+              { id: 'or_av3', label: 'Pflichten von AG/AN', branch: 3, level: 'l3' },
+              { id: 'or_av4', label: 'Kündigungsschutz zur Unzeit', branch: 3, level: 'l3' },
+            ]},
+          ]},
+          { id: 'or_ab', label: 'Allgemeine Bestimmungen', branch: 3, level: 'l3' },
+          { id: 'or_rw', label: 'Im Rahmen des Rechnungswesen/BWL behandelt', branch: 3, level: 'l3', children: [
+            { id: 'or_rw1', label: 'Handelsgesellschaften & Genossenschaften', branch: 3, level: 'l3' },
+            { id: 'or_rw2', label: 'Handelsregister, Buchführung', branch: 3, level: 'l3' },
+            { id: 'or_rw3', label: 'Wertpapiere', branch: 3, level: 'l3' },
+          ]},
+        ]},
+
+      ]
+    },
+
+  ]
+};
+
+// ─── NODE DESCRIPTIONS ───────────────────────────────────────────────────────
+const nodeInfo = {
+
+  'root':       { title: 'Rechtslandschaft Schweiz', text: 'Das Schweizer Recht gliedert sich in Öffentliches Recht (Staat ↔ Bürger) und Privatrecht (Bürger ↔ Bürger). Beide Bereiche sind im Stufenbau des Rechts verankert.', question: 'Geht es um eine Beziehung zwischen Privatpersonen – oder ist der Staat als Partei involviert?' },
+
+  // ── GRUNDLAGEN ──
+  'gl':         { title: 'Grundlagen & Rahmenbedingungen · Kap. 15', text: 'Die Bausteine des Rechtssystems: Was ist Recht? Wie ist es aufgebaut? Welche Quellen gibt es – und was unterscheidet Recht von Moral?', question: 'Was ist die Grundlage dieser Rechtsnorm, und auf welcher Stufe steht sie?' },
+  'gl_vr':      { title: 'Verhaltensregeln', text: 'Nicht alle Regeln des Zusammenlebens sind Recht. Recht ist erzwingbar – Sitte und Moral wirken nur durch gesellschaftlichen Druck.', question: 'Kann diese Regel mit staatlichem Zwang durchgesetzt werden?' },
+  'gl_vr1':     { title: 'Abgrenzung von Recht (erzwingbar)', text: 'Rechtsnormen können durch staatliche Organe (Gerichte, Polizei) durchgesetzt werden. Wer dagegen verstösst, kann sanktioniert werden.', question: '' },
+  'gl_vr2':     { title: 'Abgrenzung von Sitte und Moral (nicht erzwingbar)', text: 'Moralische Normen wirken durch sozialen Druck – nicht durch staatliche Zwangsgewalt. Sie können aber zur Rechtsquelle werden (Gewohnheitsrecht).', question: '' },
+  'gl_nh':      { title: 'Normenhierarchie', text: 'Rechtsnormen sind hierarchisch geordnet: Höherrangiges Recht bricht niederrangiges. Eine Verordnung darf einem Gesetz nicht widersprechen, ein Gesetz nicht der Verfassung.', question: 'Auf welcher Stufe steht diese Norm – und widerspricht sie einer höheren?' },
+  'gl_nh1':     { title: 'Stufenbau des Rechts', text: 'Das Recht ist stufenförmig aufgebaut: Verfassung → Gesetz → Verordnung. Jede tiefere Stufe muss sich im Rahmen der höheren halten.', question: '' },
+  'gl_nh1a':    { title: 'Verfassung', text: 'Oberste Rechtsnorm der Schweiz (BV). Definiert Grundrechte, Staatsaufbau und Kompetenzen. Alle Gesetze müssen verfassungskonform sein.', question: '' },
+  'gl_nh1b':    { title: 'Gesetz', text: 'Vom Parlament erlassene Rechtsnormen (z.B. ZGB, OR, StGB). Konkretisieren die Verfassung und regeln das gesellschaftliche Zusammenleben detaillierter.', question: '' },
+  'gl_nh1c':    { title: 'Verordnung', text: 'Von Regierung oder Verwaltung erlassene Detailnormen. Müssen sich im Rahmen der übergeordneten Gesetze halten.', question: '' },
+  'gl_rq':      { title: 'Rechtsquellen', text: 'Woher stammt das Recht? Neben dem geschriebenen Gesetz gibt es Gewohnheitsrecht und Richterrecht.', question: 'Gibt es ein Gesetz für diesen Fall – oder muss auf Gewohnheit oder Richterrecht zurückgegriffen werden?' },
+  'gl_rq1':     { title: 'Geschriebenes Recht', text: 'Kodifizierte Gesetze und Verordnungen. In der Schweiz sehr umfassend – ZGB, OR, StGB u.v.m. Hauptquelle des Rechts.', question: '' },
+  'gl_rq2':     { title: 'Gewohnheitsrecht', text: 'Langjährige, allgemein anerkannte Übung, die als rechtlich verbindlich gilt. Gilt subsidiär, wo geschriebenes Recht fehlt.', question: '' },
+  'gl_rq3':     { title: 'Richterrecht', text: 'Durch Gerichtsurteile (v.a. des Bundesgerichts) entwickelte Rechtsgrundsätze. Füllt Lücken im Gesetz und präzisiert unklare Normen.', question: '' },
+  'gl_rgs':     { title: 'Wichtige Rechtsgrundsätze', text: 'Übergreifende Prinzipien, die das gesamte Rechtssystem durchziehen – unabhängig von spezifischen Gesetzen.', question: 'Wird hier fair und redlich gehandelt – oder wird ein Recht missbräuchlich ausgeübt?' },
+  'gl_rgs1':    { title: 'Handeln nach Treu und Glauben (Art. 2 ZGB)', text: 'Jeder muss seine Rechte und Pflichten nach dem Grundsatz von Treu und Glauben ausüben. Fairness und Redlichkeit im Rechtsverkehr sind verpflichtend.', question: '' },
+  'gl_rgs1a':   { title: 'Diese Art von Handeln wird vorausgesetzt', text: 'Treu und Glauben gilt als selbstverständliche Voraussetzung – wer dagegen handelt, kann sich nicht auf sein Recht berufen.', question: '' },
+  'gl_rgs2':    { title: 'Verbot des Rechtsmissbrauchs', text: 'Ein Recht darf nicht zu einem Zweck ausgeübt werden, der seinem eigentlichen Sinn widerspricht. Schutz vor formalistischem Missbrauch.', question: '' },
+  'gl_rgs3':    { title: 'Beweislast', text: 'Wer eine Tatsache behauptet, muss sie beweisen (Art. 8 ZGB). Im Strafrecht: Unschuldsvermutung – Schuld muss bewiesen werden.', question: '' },
+
+  // ── ÖFFENTLICHES RECHT ──
+  'oe':         { title: 'Öffentliches Recht · Staat vs. Bürger', text: 'Regelt das Verhältnis zwischen Staat und Bürgern. Es gilt das Legalitätsprinzip: der Staat darf nur handeln, was ihm erlaubt ist.', question: 'Ist hier der Staat (Behörde) als Partei involviert?' },
+  'oe_sr':      { title: 'Staatsrecht', text: 'Regelt den Aufbau des Staates: Föderalismus, die drei Staatsgewalten und die Grundrechte der Bürgerinnen und Bürger.', question: 'Wie ist Macht im Staat verteilt – und welche Grundrechte schützen den Bürger?' },
+  'oe_sr1':     { title: 'Aufbau von Bund, Kantonen und Gemeinden', text: 'Die Schweiz ist ein Bundesstaat mit 3 Ebenen. Subsidiaritätsprinzip: Was die Gemeinde kann, macht der Bund nicht.', question: '' },
+  'oe_sr2':     { title: 'Rechte und Pflichten im Staat', text: 'Grundrechte (Meinungsfreiheit, Eigentumsgarantie etc.) schützen Bürger vor dem Staat. Pflichten: Steuern, Militär, Schulpflicht.', question: '' },
+  'oe_vw':      { title: 'Verwaltungsrecht', text: 'Regelt das Handeln der Verwaltungsbehörden gegenüber Bürgerinnen und Bürgern: Baubewilligungen, Steuerbescheide, Führerausweise etc.', question: 'Handelt hier eine Behörde – und ist dieses Handeln rechtmässig?' },
+  'oe_vw1':     { title: 'Aufgaben der Verwaltung', text: 'Die Verwaltung setzt das Recht im Alltag um: Steuern erheben, Bauten bewilligen, Strassenverkehr überwachen.', question: '' },
+  'oe_vw1a':    { title: 'Steuern', text: 'Steuerrecht regelt Pflicht, Bemessung und Erhebung von Steuern. Bund, Kantone und Gemeinden erheben je eigene Steuern.', question: '' },
+  'oe_vw1b':    { title: 'Bauwesen', text: 'Baubewilligungsverfahren, Zonenplanung, Raumordnung. Kantone und Gemeinden haben eigene Baugesetze.', question: '' },
+  'oe_vw1c':    { title: 'Strassenverkehr', text: 'SVG regelt Zulassung, Führerausweis, Haftpflicht und Sanktionen. Bundesrecht – einheitlich in der ganzen Schweiz.', question: '' },
+  'oe_str':     { title: 'Strafrecht', text: 'Definiert, welches Verhalten strafbar ist und welche Sanktionen drohen. Gilt für alle Menschen in der Schweiz.', question: 'Liegt ein strafbares Verhalten vor – und welche Strafe ist vorgesehen?' },
+  'oe_str1':    { title: 'Bestimmung strafbaren Verhaltens', text: 'Nur Handlungen, die im StGB ausdrücklich unter Strafe gestellt sind, sind strafbar. Keine Strafe ohne Gesetz (nulla poena sine lege).', question: '' },
+  'oe_str2':    { title: 'Entsprechende Strafen (StGB)', text: 'Freiheitsstrafen, Geldstrafen, gemeinnützige Arbeit, Massnahmen. Verhältnismässigkeit zwischen Tat und Sanktion ist zentral.', question: '' },
+  'oe_vfr':     { title: 'Verfahrensrecht · Kap. 15.3', text: 'Wie werden Rechte durchgesetzt? Regelt den Weg vom Konflikt zum rechtskräftigen Urteil – je nach Streittyp durch unterschiedliche Instanzen.', question: 'Um welche Art von Streit geht es – zivilrechtlich, strafrechtlich oder verwaltungsrechtlich?' },
+  'oe_zp':      { title: 'Zivilprozess', text: 'Für Streitigkeiten zwischen Privatpersonen. Geregelt in der ZPO. Meist obligatorische Schlichtung vor dem Hauptverfahren.', question: 'Streiten sich zwei Privatpersonen über Rechte oder Ansprüche?' },
+  'oe_zp1':     { title: 'Streitigkeiten zwischen Privatpersonen', text: 'Z.B. Kaufpreisstreit, Mietstreit, Scheidung, Erbstreit. Der Staat stellt Gerichte zur Verfügung, entscheidet aber nicht von sich aus.', question: '' },
+  'oe_zp2':     { title: 'Schlichtung → Hauptverfahren → Berufung', text: '1. Schlichtungsbehörde (obligatorisch). 2. Hauptverfahren vor Gericht. 3. Berufung ans obere Gericht. 4. Ggf. Beschwerde ans Bundesgericht.', question: '' },
+  'oe_sp':      { title: 'Strafprozess', text: 'Verfolgung von Straftaten durch den Staat (Offizialprinzip). Der Staat klagt – nicht das Opfer.', question: 'Wurde eine Straftat begangen, die der Staat von Amtes wegen verfolgen muss?' },
+  'oe_sp1':     { title: 'Verfolgung von Straftaten', text: 'Offizialdelikte werden von der Staatsanwaltschaft automatisch verfolgt. Antragsdelikte nur auf Antrag des Opfers.', question: '' },
+  'oe_sp2':     { title: 'Polizei → Staatsanwaltschaft → Gericht → Berufung/Beschwerde → Strafvollzug', text: 'Polizei ermittelt → StA klagt an → Gericht urteilt → Berufung/Beschwerde möglich → Strafvollzug.', question: '' },
+  'oe_vp':      { title: 'Verwaltungsverfahren', text: 'Wenn Behörden Verfügungen erlassen, haben Betroffene das Recht, sich zu wehren. Geregelt im VwVG.', question: 'Hat eine Behörde eine Verfügung erlassen, gegen die man vorgehen will?' },
+  'oe_vp1':     { title: 'Handeln von Behörden', text: 'Behörden handeln durch Verfügungen (Einzelentscheide). Diese müssen rechtmässig, verhältnismässig und im öffentlichen Interesse sein.', question: '' },
+  'oe_vp2':     { title: 'Verfügung → Einsprache → Beschwerde', text: '1. Behörde erlässt Verfügung. 2. Einsprache bei derselben Behörde. 3. Beschwerde ans Verwaltungsgericht. 4. Ggf. Bundesgericht.', question: '' },
+
+  // ── PRIVATRECHT ──
+  'pr':         { title: 'Privatrecht · Bürger vs. Bürger', text: 'Regelt Rechtsbeziehungen zwischen Privatpersonen. Hauptquellen: ZGB (Personen, Familie, Erben, Sachen) und OR (Verträge, Haftung, Schulden).', question: 'Geht es um eine rechtliche Beziehung zwischen zwei Privatpersonen?' },
+
+  'or':         { title: 'Obligationenrecht (OR)', text: 'Das OR regelt Schuldverhältnisse: Verträge, Haftung bei Schaden, ungerechtfertigte Bereicherung. Kernstück des Wirtschaftsrechts.', question: 'Besteht eine Schuldpflicht – und woraus ist sie entstanden?' },
+  'or_ob':      { title: 'Die Obligation · Kap. 16', text: 'Eine Obligation ist ein Schuldverhältnis: Person A (Schuldner) ist verpflichtet, gegenüber Person B (Gläubiger) eine Leistung zu erbringen.', question: 'Wer schuldet wem was – und aus welchem Grund?' },
+  'or_ob1':     { title: 'Entstehungsgründe durch Vertrag', text: 'Die häufigste Quelle: Zwei Parteien einigen sich (Antrag + Annahme). Grundsatz der Vertragsfreiheit – man darf fast alles vereinbaren.', question: '' },
+  'or_uh':      { title: 'Unerlaubte Handlung', text: 'Wer widerrechtlich und schuldhaft einen Schaden zufügt, haftet dafür. Grundtatbestand der ausservertraglichen Haftung.', question: 'Wer hat durch welche Handlung einen Schaden verursacht?' },
+  'or_uh1':     { title: 'Verschuldenshaftung', text: 'Haftung bei Absicht oder Fahrlässigkeit (Art. 41 OR). Voraussetzungen: Schaden, Kausalität, Widerrechtlichkeit, Verschulden.', question: '' },
+  'or_uh2':     { title: 'Kausalhaftung', text: 'Haftung ohne Verschulden – allein aufgrund einer Stellung (z.B. Tierhalterhaftung, Werkeigentümerhaftung). Risikohaftung.', question: '' },
+  'or_ob3':     { title: 'Ungerechtfertigte Bereicherung', text: 'Wer sich ohne rechtlichen Grund bereichert (z.B. irrtümliche Doppelzahlung), muss das Erlangte zurückerstatten (Art. 62 OR).', question: '' },
+  'or_vl':      { title: 'Allgemeine Vertragslehre · Kap. 17', text: 'Regeln für alle Verträge: Wie kommt ein Vertrag zustande? Wann ist er gültig? Wie wird er erfüllt – und wann verjährt er?', question: 'Ist dieser Vertrag gültig – und wurde er korrekt erfüllt?' },
+  'or_vl1':     { title: 'Abschluss', text: 'Vertrag = Antrag + Annahme. Grundsatz: Konsens. Formfreiheit – ausser das Gesetz schreibt eine Form vor.', question: '' },
+  'or_vl2':     { title: 'Gültigkeit', text: 'Ungültig bei: Willensmängeln (Irrtum, Täuschung, Drohung), Unmöglichkeit, Sittenwidrigkeit, Formmangel.', question: '' },
+  'or_vl3':     { title: 'Erfüllung', text: 'Der Schuldner muss die Leistung korrekt, vollständig und rechtzeitig erbringen. Bei Nicht-Erfüllung: Verzug, Schadenersatz, Rücktritt.', question: '' },
+  'or_vl4':     { title: 'Verjährung von Verträgen', text: 'Nach Ablauf der Verjährungsfrist kann der Schuldner die Leistung verweigern. Allgemein: 10 Jahre (OR); Delikt: 3 Jahre ab Kenntnis.', question: '' },
+  'or_ev':      { title: 'Einzelne Vertragsverhältnisse', text: 'Spezifische Vertragstypen mit eigenen Regelungen. Jeder Typ hat besondere Rechte und Pflichten beider Parteien.', question: 'Um welchen Vertragstyp handelt es sich – und welche Sonderregeln gelten?' },
+  'or_kv':      { title: 'Kaufvertrag · Kap. 18', text: 'Verkäufer übergibt Sache und überträgt Eigentum; Käufer zahlt den Preis.', question: 'Wann geht die Gefahr (z.B. zufällige Beschädigung) auf den Käufer über?' },
+  'or_kv1':     { title: 'Übergang von Nutzen und Gefahr', text: 'Mit Vertragsschluss gehen Nutzen und Gefahr auf den Käufer über – ausser bei Gattungskauf.', question: '' },
+  'or_kv2':     { title: 'Sachgewährleistung', text: 'Verkäufer haftet für Mängel. Käufer muss Mängel sofort rügen. Rechte: Wandelung, Minderung, Ersatzlieferung, Schadenersatz.', question: '' },
+  'or_mv':      { title: 'Mietvertrag · Kap. 19', text: 'Vermieter überlässt Mieter eine Sache zum Gebrauch gegen Entgelt. Starker Mieterschutz, insb. bei Wohnraum.', question: 'Darf der Vermieter kündigen – und unter welchen Bedingungen?' },
+  'or_mv1':     { title: 'Gebrauchsüberlassung', text: 'Vermieter muss die Mietsache in gebrauchstauglichem Zustand übergeben und erhalten. Mängel berechtigen zur Mietzinsreduktion.', question: '' },
+  'or_mv2':     { title: 'Kündigungsschutz', text: 'Mieter können Kündigung anfechten, wenn sie unzumutbar oder nicht gerechtfertigt ist.', question: '' },
+  'or_mv3':     { title: 'Mietzins', text: 'Darf nur erhöht werden bei gestiegenem Hypothekarzinssatz, Teuerung oder Mehrleistungen.', question: '' },
+  'or_av':      { title: 'Arbeitsvertrag · Kap. 20', text: 'Arbeitnehmer leistet Arbeit, Arbeitgeber zahlt Lohn. Geregelt in OR Art. 319 ff. sowie durch GAV und Mindestlohnvorschriften.', question: 'Was schulden AG und AN einander – und wann ist eine Kündigung unzulässig?' },
+  'or_av1':     { title: 'EAV', text: 'Einzelarbeitsvertrag: individuell zwischen Arbeitgeber und Arbeitnehmer vereinbart.', question: '' },
+  'or_av2':     { title: 'GAV', text: 'Gesamtarbeitsvertrag: zwischen Gewerkschaft und Arbeitgeberverband. Geht dem EAV vor, wenn günstiger für den AN.', question: '' },
+  'or_av3':     { title: 'Pflichten von AG/AN', text: 'AG: Lohn, Fürsorge, Sorgfalt. AN: persönliche Arbeitsleistung, Treue, Sorgfalt, Überstunden.', question: '' },
+  'or_av4':     { title: 'Kündigungsschutz zur Unzeit', text: 'Kündigung ist nichtig oder aufgeschoben bei: Krankheit, Unfall, Schwangerschaft, Militär.', question: '' },
+  'or_ab':      { title: 'Allgemeine Bestimmungen', text: 'Grundlegende Regeln des OR, die für alle Schuldverhältnisse gelten und den spezifischen Vertragstypen übergeordnet sind.', question: '' },
+  'or_rw':      { title: 'Im Rahmen des Rechnungswesen/BWL behandelt', text: 'Diese OR-Bereiche sind primär für Unternehmen relevant und werden im Rechnungswesen-/BWL-Kontext vertieft behandelt.', question: '' },
+  'or_rw1':     { title: 'Handelsgesellschaften & Genossenschaften', text: 'AG, GmbH, Kollektivgesellschaft, Kommanditgesellschaft, Genossenschaft. Jede Rechtsform hat eigene Haftungs- und Organisationsregeln.', question: '' },
+  'or_rw2':     { title: 'Handelsregister, Buchführung', text: 'Unternehmen müssen sich im Handelsregister eintragen und eine ordnungsgemässe Buchführung führen.', question: '' },
+  'or_rw3':     { title: 'Wertpapiere', text: 'Urkunden, die ein Recht verbriefen (Aktien, Obligationen, Wechsel). Übertragung des Rechts durch Übertragung der Urkunde.', question: '' },
+
+  'zgb':        { title: 'Zivilgesetzbuch (ZGB)', text: 'Das ZGB regelt das Privatrecht ausserhalb der Schuldverhältnisse: Personen, Familie, Erbschaft und Sachen.', question: 'Geht es um Personen, Familienverhältnisse, Erbschaft oder Eigentum?' },
+  'zgb_pr':     { title: 'Personenrecht · Kap. 15.2', text: 'Wer ist rechtlich handlungsfähig? Wann beginnt und endet die Rechtspersönlichkeit? Zentral für jeden Rechtsakt.', question: 'Kann diese Person selbständig Rechte erwerben und Pflichten eingehen?' },
+  'zgb_rs':     { title: 'Rechtssubjekte & -objekte', text: 'Wer hat Rechte und Pflichten (Subjekte), und worüber gehen diese Rechte (Objekte)?', question: 'Wer handelt rechtlich – und über welchen Gegenstand?' },
+  'zgb_rs_s':   { title: 'Subjekte', text: 'Rechtssubjekte sind Träger von Rechten und Pflichten: natürliche Personen (Menschen) und juristische Personen (Organisationen).', question: '' },
+  'zgb_rs_s1':  { title: 'Juristische Personen', text: 'Organisationen (AG, GmbH, Verein, Stiftung) mit eigener Rechtspersönlichkeit. Können klagen und verklagt werden.', question: '' },
+  'zgb_rs_s2':  { title: 'Natürliche Personen', text: 'Alle Menschen sind natürliche Personen. Rechtsfähigkeit beginnt mit der Geburt und endet mit dem Tod.', question: '' },
+  'zgb_rs_o':   { title: 'Objekte', text: 'Rechtsobjekte sind Gegenstände, auf die sich Rechte beziehen: Sachen (körperlich) und Immaterialgüter (unkörperlich).', question: '' },
+  'zgb_rs_o1':  { title: 'Sachen', text: 'Körperliche Gegenstände, Objekte von Eigentumsrechten. Unterscheidung: beweglich (Fahrnisse) vs. unbeweglich (Grundstücke).', question: '' },
+  'zgb_rs_o2':  { title: 'Immaterialgüter', text: 'Unkörperliche Güter: Patente, Marken, Urheberrecht, Know-how. Geschützt durch Sondergesetze (PatG, MSchG, URG).', question: '' },
+  'zgb_rf':     { title: 'Rechtsfähigkeit', text: 'Fähigkeit, Träger von Rechten und Pflichten zu sein. Beginnt mit Geburt, endet mit Tod. Jeder Mensch ist rechtsfähig.', question: '' },
+  'zgb_rf1':    { title: 'Wann können Subjekte Rechte und Pflichten haben?', text: 'Rechtsfähigkeit = grundsätzlich jeder Mensch ab Geburt. Handlungsfähigkeit = zusätzlich Volljährigkeit und Urteilsfähigkeit nötig.', question: '' },
+  'zgb_hf':     { title: 'Handlungsfähigkeit', text: 'Fähigkeit, durch eigenes Handeln Rechte zu erwerben und Pflichten einzugehen. Setzt Volljährigkeit (18 J.) und Urteilsfähigkeit voraus.', question: '' },
+  'zgb_hf1':    { title: 'Volljährig', text: 'Wer das 18. Lebensjahr vollendet hat, gilt als volljährig und ist grundsätzlich handlungsfähig.', question: '' },
+  'zgb_hf2':    { title: 'Urteilsfähig', text: 'Wer fähig ist, vernunftgemäss zu handeln. Fehlt bei Bewusstlosigkeit, schwerer Geisteskrankheit etc.', question: '' },
+  'zgb_df':     { title: 'Deliktsfähigkeit', text: 'Fähigkeit, für unerlaubte Handlungen haftbar zu sein. Setzt Urteilsfähigkeit voraus. Kinder sind nicht deliktsfähig.', question: '' },
+  'zgb_fr':     { title: 'Familienrecht · Kap. 21', text: 'Regelt rechtliche Beziehungen in der Familie: Ehe, Güterrecht, Konkubinat, Kindesverhältnis.', question: 'Welche Rechte und Pflichten entstehen in dieser Familienbeziehung?' },
+  'zgb_fr1':    { title: 'Eherecht', text: 'Eheschliessung, Wirkungen (Name, Bürgerrecht, Unterhaltspflicht), Trennung und Scheidung.', question: '' },
+  'zgb_fr2':    { title: 'Güterrecht', text: 'Regelt, welche Vermögensmassen Ehegatten haben und wie diese bei Auflösung der Ehe aufgeteilt werden.', question: 'Was gehört wem – und wie wird das Vermögen bei Scheidung aufgeteilt?' },
+  'zgb_fr2a':   { title: 'Errungenschaftsbeteiligung', text: 'Was während der Ehe erworben wird (Errungenschaft), wird bei Auflösung hälftig geteilt. Eigengut bleibt getrennt.', question: '' },
+  'zgb_fr3':    { title: 'Konkubinat', text: 'Unverheiratetes Zusammenleben – kein gesetzlicher Schutz wie bei Ehe. Keine automatischen Erb- oder Unterhaltsansprüche.', question: '' },
+  'zgb_fr4':    { title: 'Kindesverhältnis', text: 'Abstammung, elterliche Sorge, Obhut, Besuchsrecht, Unterhaltspflicht. Das Kindeswohl steht immer im Vordergrund.', question: '' },
+  'zgb_er':     { title: 'Erbrecht · Kap. 22', text: 'Regelt, was mit dem Vermögen einer Person nach dem Tod passiert. Gesetzliche Erbfolge gilt ohne Testament.', question: 'Wer erbt wie viel – und was kann der Erblasser selbst bestimmen?' },
+  'zgb_er1':    { title: 'Gesetzliche Erbfolge', text: 'Gilt ohne Testament. Aufgeteilt nach Parentelen. Ehegatte erhält je nach Konstellation ½ oder ¾.', question: '' },
+  'zgb_er1a':   { title: 'Parentelen', text: '1. Parentel: Nachkommen. 2. Parentel: Eltern & deren Nachkommen. 3. Parentel: Grosseltern & deren Nachkommen. Nähere schliesst fernere aus.', question: '' },
+  'zgb_er2':    { title: 'Pflichtteile', text: 'Enge Angehörige (Nachkommen, Ehegatte) haben Anspruch auf einen Mindestanteil – auch gegen den Willen des Erblassers.', question: '' },
+  'zgb_er3':    { title: 'Testamente', text: 'Eigenhändig geschriebenes Testament oder öffentliche letztwillige Verfügung. Kann Pflichtteile nicht unterschreiten.', question: '' },
+  'zgb_er4':    { title: 'Erbgang', text: 'Eröffnung mit Tod → Erbengemeinschaft entsteht → Erbteilung (freiwillig oder gerichtlich). Erben können ausschlagen.', question: '' },
+  'zgb_sachr':  { title: 'Sachenrecht · Kap. 15.2', text: 'Regelt die rechtliche Beziehung zwischen Personen und Sachen. Eigentum ist das stärkste Recht – begrenzt durch Nachbarrecht und öffentliches Recht.', question: 'Wem gehört diese Sache – und welche Rechte hat der Eigentümer?' },
+  'zgb_sachr1': { title: 'Eigentum (umfassendes Recht)', text: 'Eigentümer kann die Sache nutzen, geniessen und darüber verfügen. Schranken durch Gesetz und Rechte Dritter.', question: '' },
+  'zgb_sachr2': { title: 'Besitz (tatsächliche Herrschaft)', text: 'Tatsächliche Sachherrschaft – unabhängig von der Eigentumslage. Besitz geniesst selbständigen rechtlichen Schutz.', question: '' },
+  'zgb_sachr3': { title: 'Fahrniseigentum (bewegliche Sache)', text: 'Eigentum an beweglichen Sachen. Übereignung durch Übergabe + Einigung. Gutgläubiger Erwerb möglich.', question: '' },
+  'zgb_sachr4': { title: 'Grundeigentum (unbewegliche Sache)', text: 'Eigentum an Grundstücken. Erwerb nur durch Eintrag ins Grundbuch. Beschränkungen durch Baurecht, Dienstbarkeiten.', question: '' },
+
+};
+
+// ─── LAYOUT ──────────────────────────────────────────────────────────────────
+const CX = 2400, CY = 1800;
+const positions = {};
+
+// Minimum vertical gap between leaf nodes
+const LEAF_GAP = 34;
+const X_GAP_L2_LEFT = 260;
+const X_GAP_L2_RIGHT = 380;
+const X_GAP_L3 = 240;
+
+// Count total leaf nodes in a subtree (used to allocate vertical space)
+function countLeaves(node) {
+  if (!node.children || node.children.length === 0) return 1;
+  return node.children.reduce((s, c) => s + countLeaves(c), 0);
+}
+
+function layoutTree() {
+  positions['root'] = { x: CX, y: CY, side: 'root' };
+
+  const l1Positions = {
+    'gl': { x: CX + 380, y: CY - 300 },
+    'oe': { x: CX + 380, y: CY + 200 },
+    'pr': { x: CX - 380, y: CY },
+  };
+
+  // Recursively place children centred over their leaf-weighted span
+  function layoutChildren(node, nodePos, side, xOff) {
+    if (!node.children || node.children.length === 0) return;
+
+    const totalLeaves = countLeaves(node);
+    const totalHeight = totalLeaves * LEAF_GAP;
+
+    let cursor = nodePos.y - totalHeight / 2;
+
+    node.children.forEach(child => {
+      const childLeaves = countLeaves(child);
+      const childHeight = childLeaves * LEAF_GAP;
+      const childY = cursor + childHeight / 2;
+      cursor += childHeight;
+
+      positions[child.id] = { x: nodePos.x + xOff, y: childY, side };
+      const nextXOff = side === 'left' ? -X_GAP_L3 : X_GAP_L3;
+      layoutChildren(child, positions[child.id], side, nextXOff);
+    });
+  }
+
+  data.children.forEach(l1Node => {
+    const pos = l1Positions[l1Node.id] || { x: CX, y: CY };
+    positions[l1Node.id] = pos;
+    const side = pos.x < CX ? 'left' : 'right';
+    positions[l1Node.id].side = side;
+    const xOff = side === 'left' ? -X_GAP_L2_LEFT : X_GAP_L2_RIGHT;
+    layoutChildren(l1Node, pos, side, xOff);
+  });
+}
+
+// ─── RENDER ──────────────────────────────────────────────────────────────────
+let transform = { x: 0, y: 0, scale: 0.38 };
+
+function renderAll() {
+  layoutTree();
+  renderNodes();
+  // Wait for browser to paint nodes so offsetWidth/offsetHeight are available
+  requestAnimationFrame(() => requestAnimationFrame(() => renderLines()));
+}
+
+function getTransformStyle() {
+  return `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`;
+}
+
+const nodesDiv = document.getElementById('nodes');
+const svg = document.getElementById('lines');
+
+function renderNodes() {
+  nodesDiv.innerHTML = '';
+
+  function createNode(node) {
+    const pos = positions[node.id];
+    if (!pos) return;
+
+    const side = pos.side || 'left';
+    const el = document.createElement('div');
+    el.className = `node ${node.level}${node.branch !== undefined ? ' branch-' + node.branch : ''}`;
+    el.id = 'n-' + node.id;
+    el.style.left = pos.x + 'px';
+    el.style.top = pos.y + 'px';
+
+    // For non-root nodes: anchor left/right edge instead of centre
+    if (node.level === 'root') {
+      el.style.transform = 'translate(-50%, -50%)';
+    } else if (side === 'left') {
+      el.style.transform = 'translate(-100%, -50%)';
+    } else {
+      el.style.transform = 'translate(0%, -50%)';
+    }
+
+    let label = node.label;
+    if (node.sub) label += ` <span style="opacity:0.55;font-size:0.85em">${node.sub}</span>`;
+
+    const inner = document.createElement('div');
+    inner.className = 'node-inner';
+    inner.innerHTML = label;
+    inner.style.textAlign = (node.level === 'root') ? 'center' : side === 'left' ? 'right' : 'left';
+    el.appendChild(inner);
+    nodesDiv.appendChild(el);
+
+    if (node.children) node.children.forEach(createNode);
+  }
+
+  createNode(data);
+}
+
+function renderLines() {
+  svg.innerHTML = '';
+
+  const colors = ['#7c3aed', '#2563eb', '#059669', '#d97706'];
+
+  // Get the actual box edge connection point for a node.
+  // goingLeft = true means the line leaves/arrives on the LEFT side of this box.
+  function getBoxEdge(nodeId, goingLeft) {
+    const pos = positions[nodeId];
+    if (!pos) return { x: 0, y: 0 };
+
+    const el = document.getElementById('n-' + nodeId);
+    if (!el) return { x: pos.x, y: pos.y };
+
+    const inner = el.querySelector('.node-inner') || el;
+    const w = inner.offsetWidth;
+    const side = pos.side || 'left';
+
+    let ex;
+    if (side === 'root') {
+      // Root is centred: pos.x is the centre of the box
+      ex = goingLeft ? pos.x - w / 2 : pos.x + w / 2;
+    } else if (side === 'left') {
+      // Left-side nodes: CSS transform translate(-100%, -50%)
+      // → pos.x is the RIGHT edge of the box
+      // right edge = pos.x,  left edge = pos.x - w
+      ex = goingLeft ? pos.x - w : pos.x;
+    } else {
+      // Right-side nodes: CSS transform translate(0%, -50%)
+      // → pos.x is the LEFT edge of the box
+      // left edge = pos.x,  right edge = pos.x + w
+      ex = goingLeft ? pos.x : pos.x + w;
+    }
+
+    return { x: ex, y: pos.y };
+  }
+
+  function drawTree(node) {
+    if (!node.children) return;
+    node.children.forEach(child => {
+      const fPos = positions[node.id];
+      const tPos = positions[child.id];
+      if (!fPos || !tPos) return;
+
+      const color = child.branch !== undefined ? colors[child.branch % colors.length] : '#aaa';
+      const opacity = child.level === 'l2' ? '0.45' : '0.25';
+      const weight = child.level === 'l2' ? '1.4' : '0.9';
+
+      // Determine which side child is on
+      const childSide = tPos.side || 'left';
+      const goingLeft = childSide === 'left';
+
+      // Parent exit point: right edge if going right, left edge if going left
+      const from = getBoxEdge(node.id, goingLeft);
+      // Child entry point: opposite side from parent
+      const to   = getBoxEdge(child.id, !goingLeft);
+
+      // Cubic bezier with horizontal control points for smooth S-curve
+      const mx = (from.x + to.x) / 2;
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      const d = `M ${from.x} ${from.y} C ${mx} ${from.y}, ${mx} ${to.y}, ${to.x} ${to.y}`;
+      path.setAttribute('d', d);
+      path.setAttribute('stroke', color);
+      path.setAttribute('stroke-width', weight);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('opacity', opacity);
+      svg.appendChild(path);
+
+      drawTree(child);
+    });
+  }
+
+  drawTree(data);
+}
+
+function applyTransform() {
+  const t = `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`;
+  nodesDiv.style.transform = t;
+  svg.style.transform = t;
+  svg.style.transformOrigin = '0 0';
+  nodesDiv.style.transformOrigin = '0 0';
+}
+
+// Initial center
+window.addEventListener('load', () => {
+  renderAll();
+  // Center the map
+  transform.x = window.innerWidth / 2 - CX * transform.scale;
+  transform.y = window.innerHeight / 2 - CY * transform.scale;
+  applyTransform();
+  // Redraw lines again after fonts are loaded (boxes may change size)
+  document.fonts.ready.then(() => {
+    requestAnimationFrame(() => requestAnimationFrame(() => renderLines()));
+  });
+});
+
+// ─── INTERACTION — Miro-style Mac trackpad ───────────────────────────────────
+let isDragging = false, lastX, lastY;
+
+// Mouse drag to pan (click + drag)
+document.body.addEventListener('mousedown', e => {
+  if (e.target.closest('.node') || e.target.closest('#info-panel') || e.target.closest('#controls')) return;
+  isDragging = true;
+  lastX = e.clientX; lastY = e.clientY;
+  document.body.classList.add('dragging');
+});
+document.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  transform.x += e.clientX - lastX;
+  transform.y += e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  applyTransform();
+});
+document.addEventListener('mouseup', () => {
+  isDragging = false;
+  document.body.classList.remove('dragging');
+});
+
+// Wheel handler — the key to Miro-like Mac behaviour:
+// - Two-finger scroll on trackpad → fires as wheel with ctrlKey=false → PAN
+// - Pinch gesture on trackpad    → fires as wheel with ctrlKey=true  → ZOOM
+// - Actual mouse wheel           → fires as wheel with ctrlKey=false → PAN (with deltaY)
+document.addEventListener('wheel', e => {
+  e.preventDefault();
+
+  if (e.ctrlKey) {
+    // PINCH-TO-ZOOM (trackpad pinch or Ctrl+scroll)
+    // deltaY is small and continuous from trackpad pinch
+    const zoomSensitivity = 0.008;
+    const factor = 1 - e.deltaY * zoomSensitivity;
+    const clampedFactor = Math.max(0.5, Math.min(2.0, factor));
+    const mx = e.clientX, my = e.clientY;
+    const newScale = Math.min(2.5, Math.max(0.1, transform.scale * clampedFactor));
+    const scaleChange = newScale / transform.scale;
+    transform.x = mx - (mx - transform.x) * scaleChange;
+    transform.y = my - (my - transform.y) * scaleChange;
+    transform.scale = newScale;
+  } else {
+    // TWO-FINGER PAN (trackpad scroll) or mouse wheel
+    // deltaMode 0 = pixels (trackpad), 1 = lines, 2 = pages
+    const multiplier = e.deltaMode === 0 ? 1 : e.deltaMode === 1 ? 20 : 300;
+    transform.x -= e.deltaX * multiplier;
+    transform.y -= e.deltaY * multiplier;
+  }
+
+  applyTransform();
+}, { passive: false });
+
+// Touch support (actual touchscreen, not trackpad)
+let lastTouchDist = null, lastTouchMidX = 0, lastTouchMidY = 0;
+document.addEventListener('touchstart', e => {
+  if (e.touches.length === 1) {
+    isDragging = true;
+    lastX = e.touches[0].clientX;
+    lastY = e.touches[0].clientY;
+  } else if (e.touches.length === 2) {
+    isDragging = false;
+    lastTouchDist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+    lastTouchMidX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+    lastTouchMidY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+  }
+}, { passive: true });
+
+document.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 1 && isDragging) {
+    transform.x += e.touches[0].clientX - lastX;
+    transform.y += e.touches[0].clientY - lastY;
+    lastX = e.touches[0].clientX;
+    lastY = e.touches[0].clientY;
+    applyTransform();
+  } else if (e.touches.length === 2) {
+    const dist = Math.hypot(
+      e.touches[0].clientX - e.touches[1].clientX,
+      e.touches[0].clientY - e.touches[1].clientY
+    );
+    const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+    const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    if (lastTouchDist) {
+      const factor = dist / lastTouchDist;
+      const newScale = Math.min(2.5, Math.max(0.1, transform.scale * factor));
+      const scaleChange = newScale / transform.scale;
+      transform.x = midX - (midX - transform.x) * scaleChange + (midX - lastTouchMidX);
+      transform.y = midY - (midY - transform.y) * scaleChange + (midY - lastTouchMidY);
+      transform.scale = newScale;
+    }
+    lastTouchDist = dist;
+    lastTouchMidX = midX;
+    lastTouchMidY = midY;
+    applyTransform();
+  }
+}, { passive: false });
+document.addEventListener('touchend', () => { isDragging = false; lastTouchDist = null; });
+
+// Buttons
+document.getElementById('zoomIn').addEventListener('click', () => {
+  transform.scale = Math.min(2, transform.scale * 1.2);
+  applyTransform();
+});
+document.getElementById('zoomOut').addEventListener('click', () => {
+  transform.scale = Math.max(0.15, transform.scale * 0.8);
+  applyTransform();
+});
+document.getElementById('zoomReset').addEventListener('click', () => {
+  transform.scale = 0.38;
+  transform.x = window.innerWidth / 2 - CX * transform.scale;
+  transform.y = window.innerHeight / 2 - CY * transform.scale;
+  applyTransform();
+});
+
+// ─── INFO PANEL ──────────────────────────────────────────────────────────────
+const branchColors = ['#7c3aed', '#2563eb', '#059669', '#d97706'];
+const panel = document.getElementById('info-panel');
+const accent = document.getElementById('info-accent');
+const infoTitle = document.getElementById('info-title');
+const infoText = document.getElementById('info-text');
+const infoQuestion = document.getElementById('info-question');
+
+let clickMoved = false;
+let mouseDownX = 0, mouseDownY = 0;
+document.addEventListener('mousedown', e => { clickMoved = false; mouseDownX = e.clientX; mouseDownY = e.clientY; });
+document.addEventListener('mousemove', e => {
+  if (Math.hypot(e.clientX - mouseDownX, e.clientY - mouseDownY) > 5) clickMoved = true;
+});
+
+nodesDiv.addEventListener('click', e => {
+  if (clickMoved) return;
+  const nodeEl = e.target.closest('.node');
+  if (!nodeEl) return;
+
+  const id = nodeEl.id.replace('n-', '');
+  const info = nodeInfo[id];
+  if (!info) return;
+  currentInfoId = id;
+  stopInfoEdit();
+
+  // Determine branch color
+  const branchClass = [...nodeEl.classList].find(c => c.startsWith('branch-'));
+  const branchIdx = branchClass ? parseInt(branchClass.split('-')[1]) : -1;
+  const color = branchIdx >= 0 ? branchColors[branchIdx] : '#a78bfa';
+
+  accent.style.background = color;
+  infoTitle.textContent = info.title;
+  infoTitle.style.color = color;
+  infoText.textContent = info.text;
+  infoQuestion.textContent = info.question ? '💡 ' + info.question : '';
+  infoQuestion.style.display = info.question ? 'block' : 'none';
+
+  panel.classList.add('visible');
+  e.stopPropagation();
+});
+
+document.getElementById('info-close').addEventListener('click', () => {
+  panel.classList.remove('visible');
+  stopInfoEdit();
+});
+
+// ── Info panel edit mode ──────────────────────────────────────────────────────
+let currentInfoId = null;
+
+function stopInfoEdit() {
+  panel.classList.remove('info-editing');
+  [infoTitle, infoText, infoQuestion].forEach(el => {
+    el.contentEditable = 'false';
+  });
+  document.getElementById('info-edit').textContent = '✏️';
+}
+
+document.getElementById('info-edit').addEventListener('click', () => {
+  const isEditing = panel.classList.contains('info-editing');
+  if (isEditing) {
+    // Save changes back to nodeInfo
+    if (currentInfoId && nodeInfo[currentInfoId]) {
+      nodeInfo[currentInfoId].title = infoTitle.textContent.trim();
+      nodeInfo[currentInfoId].text  = infoText.textContent.trim();
+      // Strip leading "💡 " if present before saving question
+      const q = infoQuestion.textContent.trim().replace(/^💡\s*/, '');
+      nodeInfo[currentInfoId].question = q;
+    }
+    stopInfoEdit();
+  } else {
+    // Enter edit mode
+    panel.classList.add('info-editing');
+    [infoTitle, infoText, infoQuestion].forEach(el => {
+      el.contentEditable = 'true';
+    });
+    document.getElementById('info-edit').textContent = '💾';
+    infoTitle.focus();
+  }
+});
+
+// ─── EDIT MODE ───────────────────────────────────────────────────────────────
+let editMode = false;
+let ctxTargetId = null;
+let idCounter = 1000;
+
+const editToggle = document.getElementById('edit-toggle');
+const ctxMenu = document.getElementById('ctx-menu');
+
+editToggle.addEventListener('click', () => {
+  editMode = !editMode;
+  document.body.classList.toggle('edit-mode', editMode);
+  editToggle.classList.toggle('active', editMode);
+  editToggle.textContent = editMode ? '✅ Done' : '✏️ Edit';
+  closeCtxMenu();
+  panel.classList.remove('visible');
+});
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+function findNodeById(id, node = data) {
+  if (node.id === id) return node;
+  if (node.children) for (const c of node.children) { const f = findNodeById(id, c); if (f) return f; }
+  return null;
+}
+
+function findParent(id, node = data) {
+  if (node.children) {
+    for (const c of node.children) {
+      if (c.id === id) return node;
+      const f = findParent(id, c);
+      if (f) return f;
+    }
+  }
+  return null;
+}
+
+function makeid() { return 'n' + (++idCounter); }
+
+function levelForDepth(depth) {
+  if (depth === 0) return 'root';
+  if (depth === 1) return 'l1';
+  if (depth === 2) return 'l2';
+  return 'l3';
+}
+
+function getDepth(id, node = data, depth = 0) {
+  if (node.id === id) return depth;
+  if (node.children) for (const c of node.children) { const d = getDepth(id, c, depth + 1); if (d >= 0) return d; }
+  return -1;
+}
+
+// ── Double-click to rename ────────────────────────────────────────────────────
+nodesDiv.addEventListener('dblclick', e => {
+  if (!editMode) return;
+  const nodeEl = e.target.closest('.node');
+  if (!nodeEl || nodeEl.classList.contains('root')) return;
+  e.stopPropagation();
+  startRename(nodeEl.id.replace('n-', ''));
+});
+
+function startRename(id) {
+  const nodeEl = document.getElementById('n-' + id);
+  if (!nodeEl) return;
+  const inner = nodeEl.querySelector('.node-inner');
+  const node = findNodeById(id);
+  if (!node) return;
+
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = 'node-edit-input';
+  input.value = node.label;
+  input.style.fontSize = window.getComputedStyle(inner).fontSize;
+  input.style.fontWeight = window.getComputedStyle(inner).fontWeight;
+
+  inner.innerHTML = '';
+  inner.appendChild(input);
+  input.focus();
+  input.select();
+
+  const commit = () => {
+    const val = input.value.trim();
+    if (val) node.label = val;
+    renderAll();
+  };
+  input.addEventListener('blur', commit);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); input.blur(); }
+    if (e.key === 'Escape') { input.value = node.label; input.blur(); }
+  });
+}
+
+// ── Context menu ─────────────────────────────────────────────────────────────
+function closeCtxMenu() {
+  ctxMenu.classList.remove('visible');
+  ctxTargetId = null;
+}
+
+nodesDiv.addEventListener('contextmenu', e => {
+  if (!editMode) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const nodeEl = e.target.closest('.node');
+  if (!nodeEl) return;
+  ctxTargetId = nodeEl.id.replace('n-', '');
+
+  const depth = getDepth(ctxTargetId);
+  document.getElementById('ctx-add-child').style.display = depth >= 3 ? 'none' : 'flex';
+  document.getElementById('ctx-delete').style.display = ctxTargetId === 'root' ? 'none' : 'flex';
+
+  ctxMenu.style.left = e.clientX + 'px';
+  ctxMenu.style.top = e.clientY + 'px';
+  ctxMenu.classList.add('visible');
+});
+
+document.addEventListener('click', e => {
+  if (!e.target.closest('#ctx-menu')) closeCtxMenu();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCtxMenu(); });
+
+// Rename via context menu
+document.getElementById('ctx-rename').addEventListener('click', () => {
+  const id = ctxTargetId; closeCtxMenu();
+  startRename(id);
+});
+
+// Add child node
+document.getElementById('ctx-add-child').addEventListener('click', () => {
+  const parent = findNodeById(ctxTargetId);
+  if (!parent) { closeCtxMenu(); return; }
+  const depth = getDepth(ctxTargetId);
+  const newNode = {
+    id: makeid(),
+    label: 'Neuer Knoten',
+    level: levelForDepth(depth + 1),
+    branch: parent.branch,
+    children: []
+  };
+  if (!parent.children) parent.children = [];
+  parent.children.push(newNode);
+  closeCtxMenu();
+  renderAll();
+  setTimeout(() => startRename(newNode.id), 50);
+});
+
+// Add sibling below
+document.getElementById('ctx-add-sibling').addEventListener('click', () => {
+  const parent = findParent(ctxTargetId);
+  if (!parent || !parent.children) { closeCtxMenu(); return; }
+  const idx = parent.children.findIndex(c => c.id === ctxTargetId);
+  const depth = getDepth(ctxTargetId);
+  const node = findNodeById(ctxTargetId);
+  const newNode = {
+    id: makeid(),
+    label: 'Neuer Knoten',
+    level: levelForDepth(depth),
+    branch: node ? node.branch : 0,
+    children: []
+  };
+  parent.children.splice(idx + 1, 0, newNode);
+  closeCtxMenu();
+  renderAll();
+  setTimeout(() => startRename(newNode.id), 50);
+});
+
+// Move up
+document.getElementById('ctx-move-up').addEventListener('click', () => {
+  const parent = findParent(ctxTargetId);
+  if (!parent || !parent.children) { closeCtxMenu(); return; }
+  const idx = parent.children.findIndex(c => c.id === ctxTargetId);
+  if (idx > 0) {
+    [parent.children[idx - 1], parent.children[idx]] = [parent.children[idx], parent.children[idx - 1]];
+    renderAll();
+  }
+  closeCtxMenu();
+});
+
+// Move down
+document.getElementById('ctx-move-down').addEventListener('click', () => {
+  const parent = findParent(ctxTargetId);
+  if (!parent || !parent.children) { closeCtxMenu(); return; }
+  const idx = parent.children.findIndex(c => c.id === ctxTargetId);
+  if (idx < parent.children.length - 1) {
+    [parent.children[idx], parent.children[idx + 1]] = [parent.children[idx + 1], parent.children[idx]];
+    renderAll();
+  }
+  closeCtxMenu();
+});
+
+// Delete node
+document.getElementById('ctx-delete').addEventListener('click', () => {
+  const parent = findParent(ctxTargetId);
+  if (!parent || !parent.children) { closeCtxMenu(); return; }
+  if (!confirm(`"${findNodeById(ctxTargetId)?.label}" und alle Unterknoten löschen?`)) { closeCtxMenu(); return; }
+  parent.children = parent.children.filter(c => c.id !== ctxTargetId);
+  closeCtxMenu();
+  renderAll();
+});
+
+// Close info panel on canvas click
+document.getElementById('canvas-wrap').addEventListener('click', e => {
+  if (!e.target.closest('.node') && !clickMoved) {
+    panel.classList.remove('visible');
+  }
+});
+</script>
+</body>
+</html>
